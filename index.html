@@ -1113,4 +1113,66 @@ function plot(e,show){
   if(!e.noticks)for(let y=Math.ceil(y0/sy)*sy;y<=y1+1e-9;y+=sy){if(Math.abs(y)<1e-9||Y(y)<10||Y(y)>Hh-6)continue;const lx=(x0<=0&&x1>=0)?X(0)-4:W-4;s+=`<text x="${lx}" y="${Y(y)+3}" fill="var(--muted)" font-size="10" text-anchor="end">${fmt(y)}</text>`}
   const path=(fn,col)=>{let d='',pen=false;const M2=900;
   for(let i=0;i<=M2;i++){const x=x0+(x1-x0)*i/M2;const y=fn(x);
-    if(!isFinite(y)||y>y1+(y1-y0)*2||y
+    if(!isFinite(y)||y>y1+(y1-y0)*2||y<y0-(y1-y0)*2){pen=false;continue}
+    d+=(pen?'L':'M')+X(x).toFixed(2)+' '+Y(y).toFixed(2)+' ';pen=true}
+  return `<path d="${d}" fill="none" stroke="${col}" stroke-width="2.4" clip-path="url(#c${e.id})"/>`};
+  s+=path(e.f,'var(--curve)');if(e.g2)s+=path(e.g2,'var(--curve2)');
+  (e.vl||[]).forEach(x=>{s+=`<line x1="${X(x)}" y1="${Y(0)}" x2="${X(x)}" y2="${Y(Math.max(y0,Math.min(y1,e.f(x))))}" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="5 4"/>`});
+  (e.lbl||[]).forEach(([x,y,t])=>{s+=SL(X(x),Y(y),t,'var(--text)',13,false)});
+  const mk=[[e.a,e.la||fmt(e.a)],[e.b,e.lb||fmt(e.b)],...(e.marks||[])];
+  let mg='';mk.forEach(([x,l])=>{mg+=`<circle cx="${X(x)}" cy="${Y(0)}" r="3.5" fill="var(--accent)"/>${SL(X(x),Y(0)-8,l,'var(--accent)',12,true)}`});
+  s+=`<g id="mk${e.id}" style="display:${show?'inline':'none'}">${mg}</g>`;
+  return s+'</svg>';
+}
+function parse(t){t=t.trim().replace(/−/g,'-').replace(/,/g,'.').replace(/\s+/g,'');if(!t)return NaN;
+  const m=t.match(/^(-?\d*\.?\d+)\/(-?\d*\.?\d+)$/);if(m)return parseFloat(m[1])/parseFloat(m[2]);return Number(t)}
+
+let sec=0,cur=0,uid=0;
+SECS.forEach(S=>S.rules.forEach(r=>r.ex.forEach(e=>e.id=uid++)));
+function render(){
+  document.getElementById('ttl').textContent=SECS[sec].title;
+  document.getElementById('secs').innerHTML=SECS.map((S,i)=>`<button class="sec ${i===sec?'active':''}" onclick="gs(${i})">${S.tab}</button>`).join('');
+  const RULES=SECS[sec].rules;
+  document.getElementById('tabs').innerHTML=RULES.map((r,i)=>`<button class="tab ${i===cur?'active':''}" onclick="go(${i})">${r.name}</button>`).join('');
+  const r=RULES[cur];
+  let h=`<div class="rule"><b>${r.name}</b><div style="margin-top:6px;line-height:2">${r.rule}</div></div>`;
+  r.ex.forEach((e,k)=>{
+    const show=k<2||r.showAll;
+    h+=`<div class="card"><h3>תרגיל ${k+1}${e.par?': '+e.par:''}</h3>
+      ${e.nofx?'':`<div class="fx">${e.disp?M(e.disp):e.gx?`${M('f(x) = '+e.fx)}<br>${M('g(x) = '+e.gx)}`:M(e.top?e.top:'f(x) = '+e.fx)}</div>`}
+      <div style="margin-bottom:10px;line-height:1.9">${e.q.replace(/ ([אבגדהו])\. /g,'<br>$1. ')}</div>
+      ${plot(e,show)}
+      ${e.top?`<div style="color:var(--muted);font-size:.9rem;margin-top:4px">בשרטוט: גרף הנגזרת ${M("g′(x)")}</div>`:''}${e.cap?`<div style="color:var(--muted);font-size:.9rem;margin-top:4px">${e.cap}</div>`:''}${e.g2?`<div style="font-size:.9rem;margin-top:4px"><span style="color:var(--curve)">━ ${M('f(x)')}</span> &nbsp; <span style="color:var(--curve2)">━ ${e.gl||M('g(x)')}</span></div>`:''}
+      ${show?'':`<div class="row"><button class="b g" id="sb${e.id}" onclick="sh(${e.id})">סמן את השטח המבוקש</button></div>`}
+      <div class="row"><button class="b g" onclick="tg('hi${e.id}')">רמז</button><button class="b g" onclick="tg('fi${e.id}')">תשובה סופית</button><button class="b g" onclick="tg('so${e.id}')">פתרון מלא</button></div>
+      <div class="hint" id="hi${e.id}">${r.hint?r.hint:sec===3?`מצאו את נקודות החיתוך ופצלו את השטח לחלקים, כך שבכל חלק ברור מה מגביל אותו מלמעלה ומלמטה. השתמשו ב${e.h}.`:sec===2?`מצאו את נקודות החיתוך בין הגרפים, קבעו איזו פונקציה עליונה והשתמשו ב${e.h}.`:`השתמשו ב${r.name}. התחילו במציאת נקודות החיתוך עם ציר ה‑x, וסמנו על הגרף את השטח המבוקש.`}${sec===1?(e.mixed?' כאן חלק מהשטח מעל הציר וחלק מתחתיו: פצלו את האינטגרל בנקודת החיתוך.':' האינטגרל ייצא שלילי, והשטח הוא הערך המוחלט שלו.'):''}</div>
+      <div class="fin" id="fi${e.id}">תשובה סופית: <span class="ans">${e.ansH||M('S = '+FR(e.ans))}</span>${e.S?plotS(e,'f'):''}</div>
+      <div class="sol" id="so${e.id}"><ol>${e.s.map(x=>`<li>${x}</li>`).join('')}</ol><div>תשובה: <span class="ans">${e.ansH||M('S = '+FR(e.ans))}</span></div>${e.S?plotS(e,'s'):''}</div>
+    </div>`});
+  document.getElementById('main').innerHTML=h;
+  fixMath(document.getElementById('main'));fixMath(document.getElementById('tabs'));
+}
+const MATHRE=/[A-Za-z0-9√½±(][A-Za-z0-9√½±=<>≤≥+\-−.,()·\/′ⁿ ]*[A-Za-z0-9√½)′ⁿ]|[A-Za-z]/g;
+function trimParens(t){let o=(t.match(/\(/g)||[]).length,c=(t.match(/\)/g)||[]).length;
+  while(o>c&&t[0]==='('){t=t.slice(1);o--} while(c>o&&t[t.length-1]===')'){t=t.slice(0,-1);c--}return t}
+function fixMath(root){const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);const ns=[];
+  while(w.nextNode()){const n=w.currentNode;if(n.parentElement.closest('.m,svg'))continue;if(/[A-Za-z0-9]/.test(n.nodeValue))ns.push(n)}
+  ns.forEach(n=>{const t=n.nodeValue;let last=0,out=document.createDocumentFragment(),m;MATHRE.lastIndex=0;
+    while((m=MATHRE.exec(t))){let tok=m[0],st=m.index;const tr=trimParens(tok);st+=tok.indexOf(tr);tok=tr;if(!/[A-Za-z0-9]/.test(tok))continue;
+      out.appendChild(document.createTextNode(t.slice(last,st)));const sp=document.createElement('span');sp.className='m';sp.textContent=tok;out.appendChild(sp);last=st+tok.length}
+    out.appendChild(document.createTextNode(t.slice(last)));n.parentNode.replaceChild(out,n)})}
+function find(id){for(const S of SECS)for(const r of S.rules)for(const e of r.ex)if(e.id===id)return e}
+function chk(id){const e=find(id),v=parse(document.getElementById('in'+id).value),fb=document.getElementById('fb'+id);
+  if(isNaN(v)){fb.className='fb bad';fb.textContent='הקלידו מספר או שבר, למשל 32/3';return}
+  if(Math.abs(v-e.val)<0.01){fb.className='fb ok';fb.textContent='נכון! כל הכבוד'}
+  else if(Math.abs(v+e.val)<0.01){fb.className='fb bad';fb.textContent='כמעט: שטח הוא תמיד חיובי. בדקו את הסימן.'}
+  else{fb.className='fb bad';fb.textContent='לא נכון. נסו שוב או היעזרו ברמז.'}}
+function sh(id){const a=document.getElementById('ar'+id),m=document.getElementById('mk'+id),b=document.getElementById('sb'+id);
+  const on=a.style.display==='none';a.style.display=m.style.display=on?'inline':'none';b.textContent=on?'הסתר את הסימון':'סמן את השטח המבוקש'}
+function tg(id){const el=document.getElementById(id);el.style.display=el.style.display==='block'?'none':'block'}
+function go(i){cur=i;render();window.scrollTo(0,0)}
+function gs(i){sec=i;cur=0;render();window.scrollTo(0,0)}
+render();
+</script>
+</body>
+</html>
